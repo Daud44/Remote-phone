@@ -1,0 +1,40 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>QR WebRTC - Dashboard</title>
+  <style>body{font-family:system-ui,Arial;padding:20px;max-width:900px;margin:auto}button{padding:8px 12px}</style>
+</head>
+<body>
+  <h1>QR → Stream (Phone) / Viewer (Laptop)</h1>
+  <p>Create a session and scan the QR with the phone to open the Stream page. Streamer must give consent for screen/camera and remote-control.</p>
+
+  <label>Session ID: <input id="sessionId" placeholder="click generate or enter custom" /></label>
+  <button id="gen">Generate QR & Links</button>
+
+  <div id="links" style="margin-top:16px"></div>
+
+<script>
+async function createSession() {
+  const idEl = document.getElementById('sessionId');
+  const val = idEl.value.trim();
+  const resp = await fetch('/create-session', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({id: val})});
+  const data = await resp.json();
+  return data;
+}
+
+document.getElementById('gen').addEventListener('click', async ()=>{
+  const data = await createSession();
+  const linksDiv = document.getElementById('links');
+  linksDiv.innerHTML = `
+    <p><strong>Stream (Phone) URL:</strong> <a href="${data.streamUrl}" target="_blank">${data.streamUrl}</a></p>
+    <p><strong>Viewer (Laptop) URL:</strong> <a href="${data.viewUrl}" target="_blank">${data.viewUrl}</a></p>
+    <p>Scan this QR from the phone to open the <em>stream</em> page:</p>
+    <img id="qri" src="${data.qr}" alt="QR"/>
+    <p><small>Session ID: ${data.id} — Stream token (kept in QR): ${data.token}</small></p>
+  `;
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+This project is a demo starter. Use Replit to run without local Node.js: upload the ZIP into Replit -> create a Node.js repl -> upload files -> click Run. Default STUN server is configured for basic connectivity.

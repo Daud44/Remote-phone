@@ -1,0 +1,110 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Streamer (Phone)</title>
+  <style>body{font-family:system-ui;padding:12px}video{width:100%;max-height:60vh;background:#000}#consent{background:#fff;border:1px solid #ccc;padding:12px;margin-bottom:12px}</style>
+</head>
+<body>
+  <h2>Streamer (Phone)</h2>
+  <div id="consent">
+    <p><strong>Consent required</strong></p>
+    <p>This page will share your <em>screen or camera</em> with the viewer. By clicking <strong>Allow</strong> you agree to share your display and permit the viewer to request remote control. Remote control will only start after you explicitly accept a request.</p>
+    <label><input type="radio" name="mode" value="screen" checked> Share Screen</label>
+    <label style="margin-left:12px"><input type="radio" name="mode" value="camera"> Share Camera</label>
+    <div style="margin-top:8px">
+      <button id="start">Allow & Start Sharing</button>
+      <span id="status"></span>
+    </div>
+  </div>
+
+  <video id="localVideo" autoplay playsinline controls></video>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const urlParams = new URLSearchParams(location.search);
+const room = urlParams.get('room');
+const token = urlParams.get('token');
+const socket = io();
+
+// default STUN; replace with TURN in production if needed
+const rtcConfig = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+
+let pc;
+let stream;
+
+// helper to simulate events (limited)
+function simulateEventOnPage(evt){
+  const {type, x, y, text} = evt;
+  const rect = document.getElementById('localVideo').getBoundingClientRect();
+  // convert relative coords to client coords
+  const clientX = rect.left + x;
+  const clientY = rect.top + y;
+  const el = document.elementFromPoint(clientX, clientY);
+  if(!el) return;
+  if(type === 'click'){
+    el.click();
+  } else if(type === 'input'){
+    if(['INPUT','TEXTAREA'].includes(el.tagName)){
+      el.focus();
+      el.value = text || '';
+      const ev = new Event('input', {bubbles:true});
+      el.dispatchEvent(ev);
+    }
+  }
+}
+
+socket.on('connect', ()=>{
+  socket.emit('join-room', room, 'streamer', token);
+});
+
+socket.on('session-invalid', ()=>{
+  document.getElementById('status').innerText = 'Session invalid or expired.';
+});
+
+// remote-control request arrives
+let remoteAllowed = false;
+socket.on('remote-request', ()=>{
+  const ok = confirm('Viewer requested remote control. Allow?');
+  socket.emit('remote-response', room, ok);
+  remoteAllowed = ok;
+  if(ok){
+    alert('Remote control enabled. You can revoke by reloading this page.');
+  }
+});
+
+socket.on('remote-event', (event)=>{
+  if(remoteAllowed) simulateEventOnPage(event);
+});
+
+async function startSharing(){
+  const mode = document.querySelector('input[name=mode]:checked').value;
+  try{
+    if(mode === 'screen'){
+      stream = await navigator.mediaDevices.getDisplayMedia({video:true, audio:false});
+    } else {
+      stream = await navigator.mediaDevices.getUserMedia({video:true, audio:false});
+    }
+    document.getElementById('localVideo').srcObject = stream;
+    pc = new RTCPeerConnection(rtcConfig);
+    stream.getTracks().forEach(t=>pc.addTrack(t, stream));
+    pc.onicecandidate = (e)=>{ if(e.candidate) socket.emit('ice-candidate', room, e.candidate); }
+    socket.on('offer', async (offer)=>{
+      await pc.setRemoteDescription(new RTCSessionDescription(offer));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      socket.emit('answer', room, answer);
+    });
+    socket.on('ice-candidate', async (c)=>{ try{ await pc.addIceCandidate(c) }catch(e){} });
+    document.getElementById('status').innerText = 'Sharing started.';
+    // hide consent once started
+    document.getElementById('consent').style.display = 'none';
+  }catch(err){
+    document.getElementById('status').innerText = 'Error or permission denied: ' + err.message;
+  }
+}
+
+document.getElementById('start').addEventListener('click', startSharing);
+</script>
+</body>
+</html>
